@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 700" font-family="Segoe UI, system-ui, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Architecture of the service desk</title><desc id="d">People reach CloudFront, which serves the site from S3 and the API through API Gateway and Lambda. DynamoDB changes flow through a pipe to an event bus, which drives notifications, SLA timers and approvals.</desc>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#5A6B67"/></marker></defs>
+<rect width="1240" height="700" rx="14" fill="#F6F8F5"/>
+<rect x="200" y="24" width="1016" height="250" rx="12" fill="#fff" stroke="#D3DBD6"/><text x="216" y="49" font-size="13" font-weight="600" fill="#5A6B67">Request path: the person waits for this</text>
+<rect x="200" y="294" width="1016" height="284" rx="12" fill="#fff" stroke="#D3DBD6"/><text x="216" y="319" font-size="13" font-weight="600" fill="#5A6B67"></text>
+<text x="472" y="319" font-size="13" font-weight="600" fill="#5A6B67">Event path: happens after the answer, retried until it works</text>
+<rect x="24" y="598" width="1192" height="78" rx="12" fill="#fff" stroke="#D3DBD6"/><text x="40" y="623" font-size="13" font-weight="600" fill="#5A6B67"></text>
+<rect x="24" y="100" width="130" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M31 100h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#0F3D3E"/><text x="42" y="123" font-size="14.5" font-weight="600" fill="#16211F">People</text><text x="42" y="141" font-size="12" fill="#5A6B67">browser</text>
+<rect x="224" y="100" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M231 100h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#7B45E0"/><text x="242" y="123" font-size="14.5" font-weight="600" fill="#16211F">CloudFront</text><text x="242" y="141" font-size="12" fill="#5A6B67">one address, TLS, CSP</text>
+<rect x="456" y="58" width="160" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M463 58h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#5E8A0D"/><text x="474" y="81" font-size="14.5" font-weight="600" fill="#16211F">S3 site</text><text x="474" y="99" font-size="12" fill="#5A6B67">private, OAC only</text>
+<rect x="456" y="142" width="160" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M463 142h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#7B45E0"/><text x="474" y="165" font-size="14.5" font-weight="600" fill="#16211F">API Gateway</text><text x="474" y="183" font-size="12" fill="#5A6B67">JWT check, throttling</text>
+<rect x="672" y="142" width="160" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M679 142h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#ED7100"/><text x="690" y="165" font-size="14.5" font-weight="600" fill="#16211F">Lambda: api</text><text x="690" y="183" font-size="12" fill="#5A6B67">canary alias</text>
+<rect x="456" y="206" width="160" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M463 206h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#DD344C"/><text x="474" y="229" font-size="14.5" font-weight="600" fill="#16211F">Cognito</text><text x="474" y="247" font-size="12" fill="#5A6B67">PKCE, groups</text>
+<rect x="890" y="142" width="200" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M897 142h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#B31FBA"/><text x="908" y="165" font-size="14.5" font-weight="600" fill="#16211F">DynamoDB</text><text x="908" y="183" font-size="12" fill="#5A6B67">ticket + event in one write</text>
+<rect x="672" y="58" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M679 58h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#5E8A0D"/><text x="690" y="81" font-size="14.5" font-weight="600" fill="#16211F">S3 attachments</text><text x="690" y="99" font-size="12" fill="#5A6B67">browser uploads directly</text>
+<path d="M154 127 L224 127" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M400 118 L428 118 L428 85 L456 85" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M400 136 L428 136 L428 169 L456 169" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M616 169 L672 169" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M832 169 L890 169" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M536 206 L536 196" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M752 142 L752 112" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="762" y="132" font-size="12" fill="#5A6B67">signed form</text>
+<rect x="224" y="336" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M231 336h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#E7157B"/><text x="242" y="359" font-size="14.5" font-weight="600" fill="#16211F">EventBridge Pipe</text><text x="242" y="377" font-size="12" fill="#5A6B67">reads the table stream</text>
+<rect x="224" y="440" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M231 440h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#E7157B"/><text x="242" y="463" font-size="14.5" font-weight="600" fill="#16211F">Event bus</text><text x="242" y="481" font-size="12" fill="#5A6B67">rules, 7-day archive</text>
+<path d="M1090 169 L1150 169 L1150 284 L312 284 L312 336" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="960" y="266" font-size="12" fill="#5A6B67">stream: only committed changes</text>
+<path d="M312 390 L312 440" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M400 467 L436 467 L436 357 L472 357" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="472" y="330" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M479 330h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#E7157B"/><text x="490" y="353" font-size="14.5" font-weight="600" fill="#16211F">SQS</text><text x="490" y="371" font-size="12" fill="#5A6B67">3 tries, then the DLQ</text>
+<rect x="696" y="330" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M703 330h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#ED7100"/><text x="714" y="353" font-size="14.5" font-weight="600" fill="#16211F">Lambda: notify</text><text x="714" y="371" font-size="12" fill="#5A6B67">ignores duplicates</text>
+<path d="M648 357 L696 357" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="920" y="330" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M927 330h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#E7157B"/><text x="938" y="353" font-size="14.5" font-weight="600" fill="#16211F">SNS</text><text x="938" y="371" font-size="12" fill="#5A6B67">email to the team</text>
+<path d="M872 357 L920 357" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M400 467 L436 467 L436 437 L472 437" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="472" y="410" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M479 410h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#ED7100"/><text x="490" y="433" font-size="14.5" font-weight="600" fill="#16211F">Lambda: sla-plan</text><text x="490" y="451" font-size="12" fill="#5A6B67">one timer per ticket</text>
+<rect x="696" y="410" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M703 410h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#E7157B"/><text x="714" y="433" font-size="14.5" font-weight="600" fill="#16211F">Scheduler</text><text x="714" y="451" font-size="12" fill="#5A6B67">fires at the deadline</text>
+<path d="M648 437 L696 437" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="920" y="410" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M927 410h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#ED7100"/><text x="938" y="433" font-size="14.5" font-weight="600" fill="#16211F">Lambda: sla-due</text><text x="938" y="451" font-size="12" fill="#5A6B67">marks the breach</text>
+<path d="M872 437 L920 437" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M400 467 L436 467 L436 517 L472 517" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="472" y="490" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M479 490h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#E7157B"/><text x="490" y="513" font-size="14.5" font-weight="600" fill="#16211F">Step Functions</text><text x="490" y="531" font-size="12" fill="#5A6B67">waits for a manager</text>
+<rect x="696" y="490" width="176" height="54" rx="7" fill="#fff" stroke="#B9C5BF"/><path d="M703 490h-0a7 7 0 0 0 -7 7v40a7 7 0 0 0 7 7z" fill="#ED7100"/><text x="714" y="513" font-size="14.5" font-weight="600" fill="#16211F">Lambda: approval</text><text x="714" y="531" font-size="12" fill="#5A6B67">records the decision</text>
+<path d="M648 517 L696 517" fill="none" stroke="#5A6B67" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="920" y="490" width="272" height="54" rx="7" fill="#FFF7E3" stroke="#E2B84B"/><text x="936" y="513" font-size="14.5" font-weight="600" fill="#16211F">Dead letter queue + alarm</text><text x="936" y="531" font-size="12" fill="#5A6B67">whatever still fails waits here, not lost</text>
+<text x="44" y="633" font-size="14.5" font-weight="600" fill="#16211F">CloudWatch</text><text x="44" y="653" font-size="12" fill="#5A6B67">SLO burn-rate alarms, dashboard</text>
+<text x="278" y="633" font-size="14.5" font-weight="600" fill="#16211F">X-Ray</text><text x="278" y="653" font-size="12" fill="#5A6B67">traces across functions</text>
+<text x="512" y="633" font-size="14.5" font-weight="600" fill="#16211F">CodeDeploy</text><text x="512" y="653" font-size="12" fill="#5A6B67">10% first, rolls back on alarm</text>
+<text x="746" y="633" font-size="14.5" font-weight="600" fill="#16211F">GitHub Actions</text><text x="746" y="653" font-size="12" fill="#5A6B67">OIDC, no stored keys</text>
+<text x="980" y="633" font-size="14.5" font-weight="600" fill="#16211F">Terraform</text><text x="980" y="653" font-size="12" fill="#5A6B67">state in S3, boundary on every role</text>
+</svg>
