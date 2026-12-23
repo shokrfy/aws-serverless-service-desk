@@ -1,0 +1,51 @@
+{
+  "Comment": "An access request waits here until a manager decides or the time runs out",
+  "StartAt": "AskManager",
+  "States": {
+    "AskManager": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${ask_arn}",
+        "Payload": {
+          "ticketId.$": "$.detail.ticketId",
+          "token.$": "$$.Task.Token"
+        }
+      },
+      "TimeoutSeconds": ${timeout},
+      "ResultPath": "$.answer",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException", "Lambda.SdkClientException"],
+          "IntervalSeconds": 2,
+          "BackoffRate": 2,
+          "MaxAttempts": 5,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [{ "ErrorEquals": ["States.Timeout"], "ResultPath": "$.error", "Next": "NobodyAnswered" }],
+      "Next": "RecordDecision"
+    },
+    "NobodyAnswered": {
+      "Type": "Pass",
+      "Result": { "decision": "expired", "by": "system" },
+      "ResultPath": "$.answer",
+      "Next": "RecordDecision"
+    },
+    "RecordDecision": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${record_arn}",
+        "Payload": {
+          "ticketId.$": "$.detail.ticketId",
+          "decision.$": "$.answer.decision",
+          "by.$": "$.answer.by"
+        }
+      },
+      "OutputPath": "$.Payload",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "IntervalSeconds": 2, "BackoffRate": 2, "MaxAttempts": 6, "JitterStrategy": "FULL" }],
+      "End": true
+    }
+  }
+}
