@@ -1,0 +1,262 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  One-time setup, deployed by a person. It gives GitHub Actions short-lived access to this account
+  without any access key, and holds the Terraform state. Everything else is Terraform.
+
+Parameters:
+  GitHubSubjectPrefix:
+    Type: String
+    Description: Start of the OIDC subject claim, for example repo:owner/name
+  GitHubEnvironment:
+    Type: String
+    Default: demo
+  Project:
+    Type: String
+    Default: service-desk
+
+Resources:
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub ${Project}-tfstate-${AWS::AccountId}
+      VersioningConfiguration: {Status: Enabled}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      LifecycleConfiguration:
+        Rules:
+          - {Id: old-state, Status: Enabled, NoncurrentVersionExpiration: {NoncurrentDays: 30}}
+
+  StateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt StateBucket.Arn, !Sub "${StateBucket.Arn}/*"]
+            Condition: {Bool: {"aws:SecureTransport": "false"}}
+
+  # The most any role made by the pipeline can ever do. The deploy role may only create roles that carry this
+  # boundary, so a bad change (or a stolen pipeline) cannot create itself an administrator.
+  RuntimeBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub ${Project}-runtime-boundary
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ProjectResources
+            Effect: Allow
+            Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+              - dynamodb:UpdateItem
+              - dynamodb:DeleteItem
+              - dynamodb:Query
+              - dynamodb:ConditionCheckItem
+              - dynamodb:DescribeStream
+              - dynamodb:GetRecords
+              - dynamodb:GetShardIterator
+              - dynamodb:ListStreams
+              - events:PutEvents
+              - lambda:InvokeFunction
+              - s3:GetObject
+              - s3:PutObject
+              - scheduler:CreateSchedule
+              - scheduler:DeleteSchedule
+              - sns:Publish
+              - sqs:SendMessage
+              - sqs:ReceiveMessage
+              - sqs:DeleteMessage
+              - sqs:GetQueueAttributes
+              - states:StartExecution
+            Resource:
+              - !Sub arn:${AWS::Partition}:dynamodb:*:${AWS::AccountId}:table/${Project}-*
+              - !Sub arn:${AWS::Partition}:events:*:${AWS::AccountId}:event-bus/${Project}-*
+              - !Sub arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:${Project}-*
+              - !Sub arn:${AWS::Partition}:s3:::${Project}-*/*
+              - !Sub arn:${AWS::Partition}:scheduler:*:${AWS::AccountId}:schedule/${Project}-*/*
+              - !Sub arn:${AWS::Partition}:sns:*:${AWS::AccountId}:${Project}-*
+              - !Sub arn:${AWS::Partition}:sqs:*:${AWS::AccountId}:${Project}-*
+              - !Sub arn:${AWS::Partition}:states:*:${AWS::AccountId}:stateMachine:${Project}-*
+          - Sid: NoResourceLevelSupport
+            Effect: Allow
+            Action:
+              - logs:CreateLogDelivery
+              - logs:GetLogDelivery
+              - logs:UpdateLogDelivery
+              - logs:DeleteLogDelivery
+              - logs:ListLogDeliveries
+              - logs:PutResourcePolicy
+              - logs:DescribeResourcePolicies
+              - logs:DescribeLogGroups
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+              - xray:PutTraceSegments
+              - xray:PutTelemetryRecords
+              - xray:GetSamplingRules
+              - xray:GetSamplingTargets
+              - states:SendTaskSuccess
+              - cloudwatch:DescribeAlarms
+              - lambda:GetAlias
+              - lambda:UpdateAlias
+              - lambda:GetProvisionedConcurrencyConfig
+            Resource: "*"
+          - Sid: SchedulerRoleOnly
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Project}-*
+            Condition: {StringEquals: {"iam:PassedToService": scheduler.amazonaws.com}}
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${Project}-github-deploy
+      Description: GitHub Actions, only from the protected environment
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Fn::Sub: |
+          {"Version": "2012-10-17", "Statement": [{
+            "Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity",
+            "Principal": {"Federated": "${GitHubOidc}"},
+            "Condition": {"StringEquals": {
+              "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+              "token.actions.githubusercontent.com:sub": "${GitHubSubjectPrefix}:environment:${GitHubEnvironment}"}}}]}
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ProjectOnly
+                Effect: Allow
+                Action:
+                  - cloudwatch:*
+                  - codedeploy:*
+                  - dynamodb:*
+                  - events:*
+                  - lambda:*
+                  - logs:*
+                  - pipes:*
+                  - s3:*
+                  - scheduler:*
+                  - sns:*
+                  - sqs:*
+                  - states:*
+                Resource:
+                  - !Sub arn:${AWS::Partition}:cloudwatch:*:${AWS::AccountId}:alarm:${Project}-*
+                  - !Sub arn:${AWS::Partition}:cloudwatch::${AWS::AccountId}:dashboard/${Project}-*
+                  - !Sub arn:${AWS::Partition}:codedeploy:*:${AWS::AccountId}:*:${Project}-*
+                  - !Sub arn:${AWS::Partition}:dynamodb:*:${AWS::AccountId}:table/${Project}-*
+                  - !Sub arn:${AWS::Partition}:events:*:${AWS::AccountId}:*/${Project}-*
+                  - !Sub arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:function:${Project}-*
+                  - !Sub arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/${Project}/*
+                  - !Sub arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/aws/vendedlogs/${Project}*
+                  - !Sub arn:${AWS::Partition}:pipes:*:${AWS::AccountId}:pipe/${Project}-*
+                  - !Sub arn:${AWS::Partition}:s3:::${Project}-*
+                  - !Sub arn:${AWS::Partition}:scheduler:*:${AWS::AccountId}:*/${Project}-*
+                  - !Sub arn:${AWS::Partition}:sns:*:${AWS::AccountId}:${Project}-*
+                  - !Sub arn:${AWS::Partition}:sqs:*:${AWS::AccountId}:${Project}-*
+                  - !Sub arn:${AWS::Partition}:states:*:${AWS::AccountId}:*:${Project}-*
+              - Sid: ServicesWithGeneratedIds
+                Effect: Allow
+                Action:
+                  - apigateway:*
+                  - cloudfront:*
+                  - cognito-idp:*
+                  - lambda:*EventSourceMapping*
+                  - codedeploy:GetDeploymentConfig
+                Resource: "*"
+              - Sid: EventSourceMappingTags
+                Effect: Allow
+                Action: [lambda:ListTags, lambda:TagResource, lambda:UntagResource]
+                Resource: !Sub arn:${AWS::Partition}:lambda:*:${AWS::AccountId}:event-source-mapping:*
+              - Sid: ReadAndLogDelivery
+                Effect: Allow
+                Action:
+                  - cloudwatch:DescribeAlarms
+                  - cloudwatch:GetMetricData
+                  - cloudwatch:GetMetricStatistics
+                  - dynamodb:ListTables
+                  - dynamodb:DescribeLimits
+                  - logs:DescribeLogGroups
+                  - logs:*LogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - states:ValidateStateMachineDefinition
+                  - xray:GetTraceSummaries
+                Resource: "*"
+              - Sid: RolesMustCarryTheBoundary
+                Effect: Allow
+                Action: [iam:CreateRole, iam:PutRolePolicy, iam:DeleteRolePolicy, iam:AttachRolePolicy, iam:DetachRolePolicy, iam:PutRolePermissionsBoundary]
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Project}-*
+                Condition: {StringEquals: {"iam:PermissionsBoundary": !Ref RuntimeBoundary}}
+              - Sid: ManageProjectRoles
+                Effect: Allow
+                Action: [iam:GetRole, iam:DeleteRole, iam:TagRole, iam:UntagRole, iam:UpdateRole, iam:UpdateAssumeRolePolicy, iam:GetRolePolicy, iam:ListRolePolicies, iam:ListAttachedRolePolicies, iam:ListInstanceProfilesForRole]
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Project}-*
+              - Sid: PassProjectRoles
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Project}-*
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: [lambda.amazonaws.com, states.amazonaws.com, events.amazonaws.com, pipes.amazonaws.com, scheduler.amazonaws.com, codedeploy.amazonaws.com]
+              - Sid: NeverTouchItsOwnAccess
+                Effect: Deny
+                Action: iam:*
+                Resource:
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Project}-github-*
+                  - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/${Project}-runtime-boundary
+
+  PlanRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${Project}-github-plan
+      Description: GitHub Actions on pull requests, read only
+      AssumeRolePolicyDocument:
+        Fn::Sub: |
+          {"Version": "2012-10-17", "Statement": [{
+            "Effect": "Allow", "Action": "sts:AssumeRoleWithWebIdentity",
+            "Principal": {"Federated": "${GitHubOidc}"},
+            "Condition": {"StringEquals": {
+              "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+              "token.actions.githubusercontent.com:sub": "${GitHubSubjectPrefix}:pull_request"}}}]}
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/ReadOnlyAccess"]
+      Policies:
+        - PolicyName: no-user-data
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PlansDoNotNeedTicketsOrAttachments
+                Effect: Deny
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:Query, dynamodb:Scan, dynamodb:PartiQLSelect, dynamodb:GetRecords]
+                Resource: "*"
+              - Sid: OnlyTheStateBucket
+                Effect: Deny
+                Action: s3:GetObject*
+                NotResource: !Sub ${StateBucket.Arn}/*
+
+Outputs:
+  DeployRoleArn: {Value: !GetAtt DeployRole.Arn}
+  PlanRoleArn: {Value: !GetAtt PlanRole.Arn}
+  StateBucketName: {Value: !Ref StateBucket}
+  BoundaryArn: {Value: !Ref RuntimeBoundary}
