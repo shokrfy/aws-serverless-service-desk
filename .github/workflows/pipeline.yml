@@ -1,0 +1,144 @@
+name: pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  AWS_REGION: eu-central-1
+  TERRAFORM_VERSION: "1.17.3"
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+jobs:
+  code:
+    name: Code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements-dev.txt}
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check . && ruff format --check . && node --check web/app.js && node --check web/auth.js
+      - name: Unit tests
+        run: pytest
+
+  infrastructure:
+    name: Infrastructure
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: terraform}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: {terraform_version: "${{ env.TERRAFORM_VERSION }}", terraform_wrapper: false}
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with: {tflint_version: v0.66.0}
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false -lockfile=readonly
+      - run: terraform validate
+      - name: Tests (mocked provider, no AWS account)
+        run: terraform test
+      - name: TFLint
+        run: tflint --init && tflint --recursive --config "$PWD/.tflint.hcl"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Misconfigurations, secrets and vulnerable dependencies
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig,secret,vuln
+          severity: MEDIUM,HIGH,CRITICAL
+          trivyignores: .trivyignore.yaml
+          exit-code: "1"
+      - name: Bootstrap stack
+        run: pipx run cfn-lint bootstrap/bootstrap.yaml
+
+  plan:
+    name: Plan
+    # AWS_ENABLED is off while no environment exists. Pull requests from forks never get credentials.
+    if: >-
+      github.event_name == 'pull_request' && vars.AWS_ENABLED == 'true'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [code, infrastructure, security]
+    runs-on: ubuntu-latest
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: ./.github/actions/connect
+        with: {role: "${{ secrets.AWS_PLAN_ROLE }}"}
+      - name: What would change
+        run: |
+          terraform -chdir=terraform plan -lock=false -no-color -var-file=envs/demo.tfvars -out=plan.tfplan > /dev/null
+          { echo '### Terraform plan'; echo '```'; terraform -chdir=terraform show -no-color plan.tfplan; echo '```'; } \
+            | sed -E 's/[0-9]{12}/<account>/g' | head -c 900000 >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_ENABLED == 'true'
+    needs: [code, infrastructure, security]
+    runs-on: ubuntu-latest
+    environment: demo
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: ./.github/actions/connect
+        with: {role: "${{ secrets.AWS_DEPLOY_ROLE }}"}
+      - name: Terraform apply
+        run: |
+          terraform -chdir=terraform plan -var-file=envs/demo.tfvars -out=plan.tfplan
+          terraform -chdir=terraform apply plan.tfplan
+      - name: Publish the site
+        run: |
+          out() { terraform -chdir=terraform output "$@"; }
+          out -json web_config > web/config.json
+          aws s3 sync web "s3://$(out -raw site_bucket)" --delete --cache-control "public, max-age=60" --only-show-errors
+          aws cloudfront create-invalidation --distribution-id "$(out -raw distribution_id)" --paths '/*' --query Invalidation.Status
+
+  release:
+    name: Canary release
+    needs: deploy
+    runs-on: ubuntu-latest
+    environment: demo
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: ./.github/actions/connect
+        with: {role: "${{ secrets.AWS_DEPLOY_ROLE }}", outputs-file: "true"}
+      - run: pip install --quiet boto3 && python scripts/release.py
+
+  verify:
+    name: End-to-end test
+    needs: release
+    runs-on: ubuntu-latest
+    environment: demo
+    permissions: {contents: read, id-token: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: ./.github/actions/connect
+        with: {role: "${{ secrets.AWS_DEPLOY_ROLE }}", outputs-file: "true"}
+      - run: pip install --quiet boto3 && python scripts/e2e.py

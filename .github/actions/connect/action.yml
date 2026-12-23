@@ -1,0 +1,31 @@
+name: Connect to AWS
+description: Short-lived credentials through OIDC, then terraform init against the remote state
+inputs:
+  role:
+    description: IAM role to assume
+    required: true
+  outputs-file:
+    description: "\"true\" writes the Terraform outputs to the file in $DESK_OUTPUTS"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: aws
+      uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+      with:
+        role-to-assume: ${{ inputs.role }}
+        aws-region: ${{ env.AWS_REGION }}
+        mask-aws-account-id: true
+    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: ${{ env.TERRAFORM_VERSION }}
+        terraform_wrapper: false
+    - shell: bash
+      env:
+        ACCOUNT: ${{ steps.aws.outputs.aws-account-id }}
+      run: terraform -chdir=terraform init -backend-config="bucket=service-desk-tfstate-$ACCOUNT" -backend-config="region=$AWS_REGION"
+    - if: inputs.outputs-file == 'true'
+      shell: bash
+      run: |
+        echo "DESK_OUTPUTS=$RUNNER_TEMP/outputs.json" >> "$GITHUB_ENV"
+        terraform -chdir=terraform output -json > "$RUNNER_TEMP/outputs.json"
