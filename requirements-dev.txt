@@ -1,0 +1,6 @@
+boto3
+moto[dynamodb,s3,sns,scheduler,stepfunctions]
+pytest
+pytest-cov
+ruff
+cfn-lint
